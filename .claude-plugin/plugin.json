@@ -6,6 +6,6 @@
   "author": {
     "name": "Felixlin_"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "keywords": ["hooks", "agents", "memory-bank", "guardrails"]
 }

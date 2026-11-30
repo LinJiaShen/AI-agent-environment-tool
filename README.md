@@ -115,3 +115,7 @@ python tests/run_selftests.py
 ```
 
 Runs every `test_*.py`, including the acceptance scenarios (new project, existing project, not adopted, broken config).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
