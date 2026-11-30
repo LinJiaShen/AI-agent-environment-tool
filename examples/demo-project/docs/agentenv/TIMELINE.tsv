@@ -1,0 +1,2 @@
+line	date	report	card	result	reason	verified	refuted	source
+L-01	20261130	SMOOTHING_20261130	CARD_SMOOTHING_20261130	success	the median ignores a single outlier in each 5-sample window	V	none	report

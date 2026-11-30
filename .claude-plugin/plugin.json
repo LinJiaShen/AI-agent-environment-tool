@@ -1,0 +1,11 @@
+{
+  "name": "agent-harness",
+  "displayName": "Agent Harness",
+  "version": "0.5.12",
+  "description": "Hooks, memory bank, focus ledger and run log that make agent rules machine-enforced; a project opts in with agent_env.json (adopt command).",
+  "author": {
+    "name": "Felixlin_"
+  },
+  "license": "UNLICENSED",
+  "keywords": ["hooks", "agents", "memory-bank", "guardrails"]
+}

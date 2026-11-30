@@ -1,0 +1,30 @@
+{
+  "workspace_root": "C:/work",
+  "repo_root": "",
+  "protected_repos": [],
+  "protected_build_output_dirs": [],
+  "protected_input_pattern": "",
+  "python": "python",
+  "memory_project_dir": "",
+  "legacy_transcript_dirs": [],
+  "bank_components": [],
+  "bank_min_count": {
+    "ADR": 0,
+    "PAT": 0,
+    "ARC": 0,
+    "TRB": 0
+  },
+  "funcmap_components": {
+    "default": [],
+    "extra": []
+  },
+  "report_index_min_files": 0,
+  "since": {
+    "focus": "20261130",
+    "question_section": "20261130",
+    "result_section": "20261130",
+    "bank_report_gate": "20261130",
+    "bank_ref_gate": "20261130",
+    "backfill": "20261130"
+  }
+}

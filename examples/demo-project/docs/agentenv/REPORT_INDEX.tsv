@@ -1,0 +1,4 @@
+date	date_src	scope	code	kind	status	superseded_by	how	file	conclusion
+2026-11-30		p2	SMOOTHING	REPORT	current		sec:Result	p2/SMOOTHING_20261130.md	line: L-01 card: CARD_SMOOTHING_20261130 outcome: success
+2026-11-30	(mtime)	root	CURRENT_FOCUS	REPORT	current		first-para	CURRENT_FOCUS.md	One row per line, at most 300 characters; details in docs/focus/<ID>.md. Waiting items (WAITING), decided (DECIDED), parked (PARKED) and background (BACKGROUND) all live in docs/focus/. A replaced or finished item must first move to PARKED 
+2026-11-30	(in file)	root	DISPATCH_LOG	REPORT	current		first-para	DISPATCH_LOG.md	Format: ## #N <YYYY-MM-DD HH:MMZ> → <target> [manual] <title>, then the instruction text verbatim.

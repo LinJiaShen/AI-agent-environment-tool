@@ -1,0 +1,14 @@
+{
+  "name": "agent-harness-local",
+  "description": "Local marketplace for the agent-harness plugin",
+  "owner": {
+    "name": "Felixlin_"
+  },
+  "plugins": [
+    {
+      "name": "agent-harness",
+      "source": "./",
+      "description": "Hooks, memory bank, focus ledger and run log for agent projects; opt-in per project via agent_env.json"
+    }
+  ]
+}

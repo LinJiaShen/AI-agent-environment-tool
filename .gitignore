@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.agent_state/
+claude/hooks/metrics.jsonl
+claude/hooks/pat_router_cache.json
+claude/hooks/auto_rebuild.log
+claude/hooks/ALLOW_*
+claude/hooks/inputs/
