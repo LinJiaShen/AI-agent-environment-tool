@@ -29,7 +29,7 @@ Requirements: Claude Code, `python` 3.9+ on PATH, Git Bash or PowerShell as the 
 Install the plugin from a local clone:
 
 ```
-git clone https://github.com/<your-account>/agent-harness
+git clone https://github.com/LinJiaShen/AI-agent-environment-tool.git agent-harness
 claude plugin marketplace add ./agent-harness
 claude plugin install agent-harness@agent-harness-local
 ```
