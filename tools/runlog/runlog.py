@@ -254,7 +254,7 @@ def cmd_add(a):
         print("runlog add: --ts must be ISO 8601 like 2026-10-21T18:44:03+08:00 (got %r)" % ts, file=sys.stderr)
         return 2
     try:
-        output_entries = hash_outputs(a.outputs or [])
+        output_entries = hash_outputs(getattr(a, "outputs", None) or [])
     except ValueError as e:
         print("runlog add: %s; nothing recorded" % e, file=sys.stderr)
         return 2
@@ -284,8 +284,9 @@ def cmd_add(a):
             f.write(line.encode("utf-8"))
             f.flush()
             os.fsync(f.fileno())
-        if output_entries or a.verify_cmd:
-            append_sidecar(rid, output_entries, clean(a.verify_cmd))
+        verify_cmd = clean(getattr(a, "verify_cmd", ""))
+        if output_entries or verify_cmd:
+            append_sidecar(rid, output_entries, verify_cmd)
     print(rid)
     return 0
 

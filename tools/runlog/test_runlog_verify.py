@@ -87,6 +87,21 @@ class VerifiableOutputs(unittest.TestCase):
         self.assertIn("absent.bin", err)
         self.assertFalse(os.path.exists(self.log))
 
+    def test_cmd_add_accepts_a_namespace_built_before_the_new_options_existed(self):
+        import argparse
+        import contextlib
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("runlog_under_test", TOOL)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        old = dict(os.environ)
+        os.environ["RUNLOG_FILE"] = self.log
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(old)))
+        legacy = argparse.Namespace(type="replay", status="OK", card="C1", agent="a", exe_sha="ab12cd34", input_sha="", input_id="", input_session="s",
+                                    ts="", params="p", output=[], integrity="PASS", notes="")
+        with contextlib.redirect_stdout(open(os.devnull, "w")):
+            self.assertEqual(module.cmd_add(legacy), 0)
+
     def test_malformed_sidecar_is_a_hard_error(self):
         self.add("--outputs", self.out_a)
         with open(self.log + ".outputs.jsonl", "a", encoding="utf-8") as f:
