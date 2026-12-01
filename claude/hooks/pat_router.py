@@ -210,7 +210,8 @@ def check_card_lint(payload):
         spec = importlib.util.spec_from_file_location("card_lint", os.path.join(HERE, "..", "..", "tools", "card_lint.py"))
         card_lint = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(card_lint)
-        results = card_lint.lint_text(card_text_after_edit(str(payload.get("tool_name") or ""), payload.get("tool_input") or {}))
+        tool_input = payload.get("tool_input") or {}
+        results = card_lint.lint_text(card_text_after_edit(str(payload.get("tool_name") or ""), tool_input), str(tool_input.get("file_path") or ""))
     except Exception as e:
         return "card_lint could not run on this card (%s: %s); the write is blocked until it can (fix the card text or tools/card_lint.py)" % (type(e).__name__, e)
     fails = [r for r in results if r[0] == "FAIL"]

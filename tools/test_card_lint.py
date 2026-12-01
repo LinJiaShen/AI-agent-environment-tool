@@ -82,5 +82,37 @@ class LengthAndPointerRules(unittest.TestCase):
         self.assertNotIn(("CHECK", "R5"), rules("This card changes no code and only reads data"))
 
 
+class WritesDeclaration(unittest.TestCase):
+    def levels(self, text, name):
+        return {(lv, r) for lv, r, _, _ in card_lint.lint_text(text, "docs/cards/" + name)}
+
+    def test_new_card_without_writes_fails(self):
+        self.assertIn(("FAIL", "R6"), self.levels("limit 5 minutes\n", "CARD_X_20261201.md"))
+
+    def test_new_card_with_writes_is_clean(self):
+        self.assertNotIn(("FAIL", "R6"), self.levels("WRITES: docs/p2/X.md, tools/x/**\n", "CARD_X_20261202.md"))
+
+    def test_old_card_and_unnamed_text_are_not_chased(self):
+        self.assertNotIn(("FAIL", "R6"), self.levels("limit 5 minutes\n", "CARD_X_20261130.md"))
+        self.assertNotIn(("FAIL", "R6"), {(lv, r) for lv, r, _, _ in card_lint.lint_text("limit 5 minutes\n")})
+
+    def test_empty_and_overbroad_writes_fail(self):
+        self.assertIn(("FAIL", "R6"), self.levels("WRITES:\n", "CARD_X_20261201.md"))
+        self.assertIn(("FAIL", "R6"), self.levels("WRITES: **\n", "CARD_X_20261201.md"))
+        self.assertIn(("FAIL", "R6"), self.levels("WRITES: ../outside/**\n", "CARD_X_20261201.md"))
+
+    def test_writes_line_parsing_and_glob_semantics(self):
+        globs = card_lint.card_writes("# t\nWRITES: `docs/p2/R.md`, tools/x/**, D:/other/**, tools/card_lint*\n")
+        self.assertEqual(globs, ["docs/p2/R.md", "tools/x/**", "D:/other/**", "tools/card_lint*"])
+        self.assertIsNone(card_lint.card_writes("no declaration\n"))
+        self.assertTrue(card_lint.writes_allow(globs, "docs/p2/R.md"))
+        self.assertTrue(card_lint.writes_allow(globs, "tools/x/a/b.py"))
+        self.assertTrue(card_lint.writes_allow(globs, "tools/card_lint.py"))
+        self.assertTrue(card_lint.writes_allow(globs, "tools/y.py", "D:/other/z/w.txt"))
+        self.assertFalse(card_lint.writes_allow(globs, "tools/y/a.py"))
+        self.assertFalse(card_lint.writes_allow(globs, "docs/p2/R.md.bak"))
+        self.assertFalse(card_lint.writes_allow(["tools/*.py"], "tools/a/b.py"))
+
+
 if __name__ == "__main__":
     unittest.main()

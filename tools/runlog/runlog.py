@@ -20,7 +20,9 @@ Exit codes: 0 ok / found, 1 findings (check) or nothing found (find --require), 
 import argparse
 import datetime
 import hashlib
+import json
 import os
+import subprocess
 import re
 import sys
 import time
@@ -155,6 +157,51 @@ def resolve_sha(v):
     raise ValueError("not a hex sha and not an existing file: %r" % v)
 
 
+def sidecar_path():
+    return log_path() + ".outputs.jsonl"
+
+
+def read_sidecar(path=None):
+    path = path or sidecar_path()
+    records = {}
+    if not os.path.exists(path):
+        return records
+    with open(path, "rb") as f:
+        raw = f.read().decode("utf-8")
+    for n, line in enumerate(raw.split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+            rid = rec["run_id"]
+            entries = [(e["path"], e["sha256"], int(e["bytes"])) for e in rec["outputs"]]
+        except (ValueError, KeyError, TypeError) as e:
+            raise ValueError("%s line %d: unreadable outputs record (%s: %s)" % (path, n, type(e).__name__, e))
+        if rid in records:
+            raise ValueError("%s line %d: second outputs record for %s" % (path, n, rid))
+        records[rid] = {"entries": entries, "verify_cmd": rec.get("verify_cmd") or "", "cwd": rec.get("cwd") or ""}
+    return records
+
+
+def hash_outputs(paths):
+    entries = []
+    for p in paths:
+        full = os.path.abspath(clean(p)).replace("\\", "/")
+        if not os.path.isfile(full):
+            raise ValueError("--outputs path is not an existing file: %s" % p)
+        entries.append((full, sha256_file(full), os.path.getsize(full)))
+    return entries
+
+
+def append_sidecar(rid, entries, verify_cmd):
+    rec = {"run_id": rid, "verify_cmd": verify_cmd, "cwd": os.getcwd().replace("\\", "/"),
+           "outputs": [{"path": p, "sha256": h, "bytes": n} for p, h, n in entries]}
+    with open(sidecar_path(), "ab") as f:
+        f.write((json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def next_id(rows):
     mx = 0
     for r in rows:
@@ -206,10 +253,16 @@ def cmd_add(a):
     if not TS.match(ts):
         print("runlog add: --ts must be ISO 8601 like 2026-10-21T18:44:03+08:00 (got %r)" % ts, file=sys.stderr)
         return 2
+    try:
+        output_entries = hash_outputs(a.outputs or [])
+    except ValueError as e:
+        print("runlog add: %s; nothing recorded" % e, file=sys.stderr)
+        return 2
     path = log_path()
     with FileLock(path):
         try:
             rows = read_rows(path)
+            read_sidecar()
         except ValueError as e:
             print("runlog add: REFUSING to append to a malformed register: %s" % e, file=sys.stderr)
             return 2
@@ -231,6 +284,8 @@ def cmd_add(a):
             f.write(line.encode("utf-8"))
             f.flush()
             os.fsync(f.fileno())
+        if output_entries or a.verify_cmd:
+            append_sidecar(rid, output_entries, clean(a.verify_cmd))
     print(rid)
     return 0
 
@@ -320,6 +375,54 @@ def cmd_resolve(a):
     return 0
 
 
+def hash_state(path, expected_sha, expected_bytes):
+    if not os.path.isfile(path):
+        return "MISSING", "file not on disk"
+    size = os.path.getsize(path)
+    sha = sha256_file(path)
+    if sha == expected_sha and size == expected_bytes:
+        return "MATCH", "sha256 %s... %d bytes" % (sha[:12], size)
+    return "MISMATCH", "recorded %s... %d bytes, now %s... %d bytes" % (expected_sha[:12], expected_bytes, sha[:12], size)
+
+
+def run_verify_cmd(cmd, cwd, timeout):
+    try:
+        done = subprocess.run(cmd, shell=True, cwd=cwd if os.path.isdir(cwd) else None, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, "timeout after %.0f s" % timeout
+    tail = (done.stdout + done.stderr).decode("utf-8", "replace").strip().splitlines()[-10:]
+    return done.returncode, "\n".join(tail)
+
+
+def cmd_verify(a):
+    try:
+        rows = {r["run_id"]: r for r in read_rows(log_path())}
+        records = read_sidecar()
+    except ValueError as e:
+        print("runlog verify: malformed register: %s" % e, file=sys.stderr)
+        return 2
+    if a.run_id not in rows:
+        print("runlog verify: %s is not in the register" % a.run_id, file=sys.stderr)
+        return 2
+    if a.run_id not in records:
+        print("runlog verify: %s has no recorded outputs or verify command (add it with --outputs / --verify-cmd); nothing to verify" % a.run_id, file=sys.stderr)
+        return 2
+    rec = records[a.run_id]
+    bad = 0
+    for path, sha, size in rec["entries"]:
+        state, detail = hash_state(path, sha, size)
+        bad += state != "MATCH"
+        print("%s %s (%s)" % (state, path, detail))
+    if rec["verify_cmd"]:
+        rc, tail = run_verify_cmd(rec["verify_cmd"], rec["cwd"], a.timeout)
+        if tail:
+            print(tail)
+        print("VERIFY-CMD rc=%s: %s" % ("TIMEOUT" if rc is None else rc, rec["verify_cmd"]))
+        bad += rc != 0
+    print("verify %s: %s" % (a.run_id, "FAIL" if bad else "PASS"))
+    return 1 if bad else 0
+
+
 def _tombstones():
     import importlib.util
     p = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "datamap", "tombstones.py"))
@@ -345,7 +448,7 @@ def absolute_output(p):
     return os.path.abspath(p).replace("\\", "/") if p and is_relative_local(p) else p
 
 
-ACK_KINDS = ("INTEGRITY", "MISSING", "DUPLICATE", "OVERWRITE")
+ACK_KINDS = ("INTEGRITY", "MISSING", "DUPLICATE", "OVERWRITE", "HASH")
 
 
 def ack_path():
@@ -483,6 +586,29 @@ def cmd_check(a):
     for r in rows:
         if r["integrity"].upper().startswith("FAIL"):
             keep("INTEGRITY", r["run_id"], "INTEGRITY FAIL recorded: %s (%s): %s" % (r["run_id"], r["card"], r["integrity"]))
+    try:
+        records = read_sidecar()
+    except ValueError as e:
+        print("runlog check: MALFORMED OUTPUTS SIDECAR: %s" % e)
+        return 2
+    row_ids = {r["run_id"]: r for r in rows}
+    hashed = 0
+    for rid, rec in records.items():
+        if rid not in row_ids:
+            findings.append("outputs record for %s has no row in the register" % rid)
+            continue
+        for p, sha, size in rec["entries"]:
+            hashed += 1
+            state, detail = hash_state(p, sha, size)
+            if state == "MATCH":
+                continue
+            if state == "MISSING":
+                if tomb_mod.rel_of(tomb_ag, p).startswith("..") or not tomb_mod.lookup(tomb_rows, tomb_mod.rel_of(tomb_ag, p)):
+                    keep("HASH", "%s|%s" % (rid, p), "HASH MISSING: recorded output %s of %s (%s) is gone" % (p, rid, row_ids[rid]["card"]))
+            else:
+                keep("HASH", "%s|%s" % (rid, p), "HASH MISMATCH: %s of %s (%s) changed after the run was registered: %s" % (p, rid, row_ids[rid]["card"], detail))
+    if hashed:
+        print("runlog check: %d recorded output hashes in %s compared" % (hashed, os.path.basename(sidecar_path())))
     with_id = [(r, m.group(1)) for r in rows for m in [INPUT_ID_RE.search(r["notes"])] if m]
     if with_id:
         try:
@@ -522,6 +648,8 @@ def main(argv):
     p.add_argument("--input-id", default="", help="datalib id (IN0001): verified with datalib (existence+sha), fills input_sha and, if empty, input_session; recorded as notes token input_id=IN0001")
     p.add_argument("--params", default="", help="CMD / parameter string (one line)")
     p.add_argument("--output", action="append", help="output path (repeatable)")
+    p.add_argument("--outputs", nargs="+", metavar="FILE", help="existing output files whose sha256 and size are recorded in the sidecar (checked later by verify / check)")
+    p.add_argument("--verify-cmd", default="", help="command that re-derives the pass/fail of this run; `verify <run_id>` runs it and reports its exit code")
     p.add_argument("--status", default="OK", choices=STATUSES)
     p.add_argument("--integrity", default="", help="integrity-check result, e.g. 'PASS epochs=2390 KML ok' or 'FAIL: missing epoch'")
     p.add_argument("--notes", default="")
@@ -544,6 +672,10 @@ def main(argv):
     p.add_argument("keys", nargs="+", help="INTEGRITY: run_id; MISSING: run_id|output path; DUPLICATE: sorted run_ids joined by ','")
     p.add_argument("--reason", required=True)
     p.set_defaults(fn=cmd_ack)
+    p = sp.add_parser("verify", help="recompute the recorded output hashes of a run and re-run its verify command; exit 0 only when all match and the command exits 0")
+    p.add_argument("run_id", help="R000123")
+    p.add_argument("--timeout", type=float, default=600.0, help="seconds allowed for the verify command")
+    p.set_defaults(fn=cmd_verify)
     p = sp.add_parser("check", help="audit the register")
     p.set_defaults(fn=cmd_check)
     a = ap.parse_args(argv)

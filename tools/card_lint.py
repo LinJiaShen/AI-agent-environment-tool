@@ -21,6 +21,9 @@ SUCCESS = re.compile(r"\bsuccess(?:ful)?\b", re.I)
 REQUIRED_READING = re.compile(r"required reading|\bT1\b", re.I)
 REPORT_REF = re.compile(r"docs/p2/[\w\-.]+\.md")
 CARD_LINES_P90 = 54
+WRITES_FROM = "20261201"
+CARD_DATE = re.compile(r"_(\d{8})\.md$")
+WRITES_LINE = re.compile(r"^\s*WRITES:\s*(.*)$")
 CODE_VERB = r"\b(?:modif|chang|edit|implement|refactor|patch|rewrit|fix)\w*"
 NEGATED_CODE_TASK = re.compile(r"\b(?:no|not|never|without)\b[^\n,.;]{0,12}(?:\bcode\b|" + CODE_VERB + r")", re.I)
 CODE_TASK = re.compile(CODE_VERB + r"[^\n.]{0,20}\b(?:code|function|source|file)s?\b|\bread\b[^\n.]{0,12}\b(?:source|code)\b|\bline by line\b", re.I)
@@ -111,26 +114,80 @@ def rule_code_pointer(text):
     return [("CHECK", "R5", 1, "the card asks to change or read code but points to no file:line or function name; add the places to change or read")]
 
 
+def card_date(path):
+    m = CARD_DATE.search(os.path.basename(path or ""))
+    return m.group(1) if m else None
+
+
+def card_writes(text):
+    for line in text.splitlines():
+        m = WRITES_LINE.match(line)
+        if m:
+            return [g.strip().strip("`") for g in re.split(r",", m.group(1)) if g.strip()]
+    return None
+
+
+def glob_regex(pattern):
+    p = pattern.replace("\\", "/")
+    parts, i = [], 0
+    while i < len(p):
+        if p.startswith("**/", i):
+            parts.append("(?:.*/)?")
+            i += 3
+        elif p.startswith("**", i):
+            parts.append(".*")
+            i += 2
+        elif p[i] == "*":
+            parts.append("[^/]*")
+            i += 1
+        elif p[i] == "?":
+            parts.append("[^/]")
+            i += 1
+        else:
+            parts.append(re.escape(p[i]))
+            i += 1
+    return re.compile("".join(parts) + r"\Z", re.I if os.name == "nt" else 0)
+
+
+def writes_allow(globs, *candidates):
+    return any(glob_regex(g).match(c.replace("\\", "/")) for g in globs for c in candidates if c)
+
+
+def rule_writes(text, path):
+    date = card_date(path)
+    if date is None or date < WRITES_FROM:
+        return []
+    globs = card_writes(text)
+    if globs is None:
+        return [("FAIL", "R6", 1, "a card dated %s or later has no `WRITES:` line; list the file globs this card will write, e.g. `WRITES: docs/reports/<report>.md, scratch/<card>/**`; a project commit tool can refuse paths outside this list" % WRITES_FROM)]
+    if not globs:
+        return [("FAIL", "R6", 1, "the `WRITES:` line is empty; list at least one file glob")]
+    too_broad = [g for g in globs if g.strip("/") in ("*", "**") or ".." in g.split("/")]
+    if too_broad:
+        return [("FAIL", "R6", 1, "`WRITES:` has a glob that is too broad or contains `..` (%s); the declaration must be able to keep files outside the card out" % ", ".join(too_broad))]
+    return []
+
+
 def enabled_rules():
-    return ["R1"] + [r for r in ("R3",) if r in AP.CARD_LINT_RULES] + ["R4", "R5"]
+    return ["R1"] + [r for r in ("R3",) if r in AP.CARD_LINT_RULES] + ["R4", "R5", "R6"]
 
 
 def rules_label():
     return ", ".join(enabled_rules())
 
 
-def lint_text(text):
+def lint_text(text, path=None):
     lines = text.splitlines()
     out = rule_count_scope(lines)
     if "R3" in AP.CARD_LINT_RULES:
         out += rule_population(lines, text)
-    return out + rule_length(lines) + rule_code_pointer(text)
+    return out + rule_length(lines) + rule_code_pointer(text) + rule_writes(text, path)
 
 
 def lint_file(path):
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    return lint_text(text)
+    return lint_text(text, path)
 
 
 def main():

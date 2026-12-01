@@ -200,15 +200,15 @@ class ConfiguredRules(Tmp):
         population = "Required reading: `docs/p2/NOPE.md`\nE is the maximum over the mode-3 epochs of the success seeds"
         code = "import card_lint as C; print(json.dumps([sorted({r for _, r, _, _ in C.lint_text(%r)}), C.rules_label()]))"
         rc, out, err = self.probe(code % seeds, self.config(card_lint_rules=["R3"]))
-        self.assertEqual((rc, json.loads(out)), (0, [["R1"], "R1, R3, R4, R5"]), err)
+        self.assertEqual((rc, json.loads(out)), (0, [["R1"], "R1, R3, R4, R5, R6"]), err)
         rc, out, err = self.probe(code % population, self.config(card_lint_rules=["R3"]))
         self.assertIn("R3", json.loads(out)[0], err)
         rc, out, err = self.probe(code % seeds, self.config())
-        self.assertEqual((rc, json.loads(out)), (0, [["R1"], "R1, R4, R5"]), err)
+        self.assertEqual((rc, json.loads(out)), (0, [["R1"], "R1, R4, R5, R6"]), err)
         rc, out, err = self.probe(code % population, self.config())
         self.assertNotIn("R3", json.loads(out)[0], err)
         rc, out, err = self.probe(code % population, self.config(card_lint_rules=["R3"]))
-        self.assertEqual((rc, "R3" in json.loads(out)[0], json.loads(out)[1]), (0, True, "R1, R3, R4, R5"), err)
+        self.assertEqual((rc, "R3" in json.loads(out)[0], json.loads(out)[1]), (0, True, "R1, R3, R4, R5, R6"), err)
 
     def test_unknown_card_lint_rule_rejected(self):
         rc, _, err = self.probe("import agent_paths", self.config(card_lint_rules=["R9"]))

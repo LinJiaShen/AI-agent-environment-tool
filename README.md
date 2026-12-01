@@ -68,6 +68,7 @@ Read `examples/demo-project/docs/p2/SMOOTHING_20261130.md` for the report format
 | `dispatch-sync` | number and store a dispatched instruction |
 | `adopt`, `gen-settings` | set up a project; build its hook registration with absolute paths |
 | `regress` | run the project's regression scripts |
+| `pat-lint` | find two active pattern rules whose triggers overlap while one forbids what the other asks for; also unknown actions and unparsable triggers (`--pat-dir`, `--known`) |
 
 The project is found from `CLAUDE_PROJECT_DIR`, else by walking up from the current directory to `agent_env.json`.
 
@@ -82,7 +83,7 @@ Required keys are written by `adopt`. Optional keys (absent = off or a neutral d
 | `comment_budget` | `true` turns on the comment-budget hook |
 | `memory_snapshot` | `true` lets `sync-memory` copy the Claude memory directory into `docs/bank/memory` |
 | `decision_line_pattern` | regex; a ledger line matching it must cite an existing ADR |
-| `card_lint_rules` | extra card-lint rules to run (`R3`) |
+| `card_lint_rules` | extra card-lint rules to run (`R3`); R1, R4, R5, R6 always run (R6: a card file named `..._YYYYMMDD.md` dated 20261201 or later needs a `WRITES:` line of file globs) |
 | `project_hooks`, `project_hook_runner` | the project's own hooks, registered by `gen-settings` |
 | `push_rule_ref` | a rule ID appended to the git-push block message |
 

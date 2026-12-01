@@ -22,6 +22,7 @@ COMMANDS = {
     "dispatch-sync": ("tools/dispatch/dispatch_log_sync.py", ()),
     "dlog-assert": ("tools/dlog_assert.py", ()),
     "regress": ("tools/regress/run_all.py", ()),
+    "pat-lint": ("tools/pat_lint.py", ()),
     "adopt": ("tools/adopt/adopt.py", ()),
     "gen-settings": ("tools/adopt/gen_settings.py", ()),
 }
