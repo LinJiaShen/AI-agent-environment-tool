@@ -108,7 +108,7 @@ def record_error(name, payload):
 def crash_verdict(name, payload, script=None, blocking=None):
     exc = sys.exc_info()
     kind = "%s: %s" % (exc[0].__name__, exc[1])
-    if sys.excepthook is not sys.__excepthook__:
+    if getattr(sys.excepthook, "records_metrics", False):
         sys.excepthook(*exc)
     else:
         traceback.print_exception(*exc)

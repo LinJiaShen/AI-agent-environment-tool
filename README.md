@@ -1,5 +1,7 @@
 # agent-harness
 
+[![CI](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml)
+
 A Claude Code plugin that turns the rules you give AI coding agents into checks the machine enforces.
 
 ## Why
@@ -21,6 +23,28 @@ agent-harness moves those rules out of prose and into hooks and checks that run 
 | **Fail closed** | A hook that crashes or a broken config blocks the call (with a repair path for the hook files themselves) instead of silently letting it through. |
 
 A project opts in by having an `agent_env.json`. In any other folder every hook exits 0 and does nothing.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Agent tool call<br/>Bash, Edit, Write] --> H[hooks/hooks.json]
+    S[Agent ends its turn] --> H
+    H --> R[run_hook.py launcher<br/>fail closed, metrics]
+    R --> G[Guard hooks<br/>push, protected repos,<br/>heredoc, archive, new files]
+    R --> P[pat_router<br/>rules with a trigger]
+    R --> T[Stop hooks<br/>bank_check, docs_freshness]
+    G -->|block + Fix: line| A
+    P -->|block or one-line reminder| A
+    T -->|refuse to end turn| S
+    P -.reads.-> B[(Memory bank<br/>docs/bank: ADR, PAT, ARC, TRB)]
+    T -.checks.-> B
+    T -.checks.-> F[(Focus ledger and reports<br/>CURRENT_FOCUS.md, docs/p2)]
+    C[harness.py commands<br/>query, runlog, dispatch-sync,<br/>card lint, pat-lint] -.writes.-> B
+    C -.writes.-> L[(Run log and dispatch log)]
+```
+
+Every hook runs through one launcher. It records each call in `.agent_state/metrics.jsonl`, and if a hook crashes or the config is broken it blocks the call instead of letting it through. Guard hooks and the rule router answer before the tool runs; the Stop hooks answer when the agent tries to end its turn, and only for problems the current session caused.
 
 ## Quick start
 
@@ -115,7 +139,7 @@ examples/demo-project fictional adopted project that passes every check
 python tests/run_selftests.py
 ```
 
-Runs every `test_*.py`, including the acceptance scenarios (new project, existing project, not adopted, broken config).
+Runs every `test_*.py`, including the acceptance scenarios (new project, existing project, not adopted, broken config). CI runs them on Ubuntu and Windows with Python 3.9 and 3.12. Current numbers and what each group of tests proves: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
 
 ## License
 

@@ -263,6 +263,7 @@ def install(hook):
             finish("error")
             previous_hook(*exc)
 
+        logged_excepthook.records_metrics = True
         sys.exit = logged_exit
         sys.excepthook = logged_excepthook
         atexit.register(lambda: finish("allow"))
