@@ -373,6 +373,8 @@ def main():
     except Exception as e:
         sys.stderr.write("BLOCKED by hook pat_router.py: unreadable hook input (%s)\n" % e)
         return 2
+    if agent_locate.file_target_in_personal_repo(payload, agent_locate.personal_repo_cfg()):
+        return 0
     try:
         rules, warnings = load_rules()
         for w in warnings[:3]:

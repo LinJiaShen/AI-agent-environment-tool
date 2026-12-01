@@ -23,6 +23,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Self-tests (hooks, tools, acceptance scenarios)
         run: python tests/run_selftests.py
+      - name: Repository scope demo (protected, personal, unresolved, unlisted, withdrawn rule)
+        run: python examples/scope_demo.py
       - name: Demo project passes every check
         working-directory: examples/demo-project
         run: |

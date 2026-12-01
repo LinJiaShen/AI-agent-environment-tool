@@ -196,7 +196,7 @@ def env_targets_of(seg, cwd):
     return [_gitdir_to_tree(resolve(unq(m.group(1)), cwd)) for m in ENV_TARGET_RE.finditer(seg)]
 
 
-def analyse(cmd, cwd, depth=0, env_targets=()):
+def git_invocations(cmd, cwd, depth=0, env_targets=()):
     stack = []
     env_targets = list(env_targets)
     cwd_n = None if cwd is None else resolve(cwd, None)
@@ -227,7 +227,6 @@ def analyse(cmd, cwd, depth=0, env_targets=()):
         if head in POP_WORDS:
             cwd_n = stack.pop() if stack else None
             continue
-        # nested shells
         hb = base_name(toks[0])
         if hb.endswith(".exe"):
             hb = hb[:-4]
@@ -235,9 +234,7 @@ def analyse(cmd, cwd, depth=0, env_targets=()):
             for j in range(1, len(toks) - 1):
                 if unq(toks[j]).lower() in SHELL_CMD_FLAGS:
                     inner = " ".join(unq(x) for x in toks[j + 1:])
-                    r = analyse(inner, cwd_n, depth + 1, env_targets)
-                    if r:
-                        return r
+                    yield from git_invocations(inner, cwd_n, depth + 1, env_targets)
                     break
             continue
         if hb == "wsl" and depth < MAX_DEPTH:
@@ -248,20 +245,19 @@ def analyse(cmd, cwd, depth=0, env_targets=()):
                     break
             else:
                 rest = toks[1:]
-            r = analyse(" ".join(unq(x) for x in rest), None, depth + 1)
-            if r:
-                return r
+            yield from git_invocations(" ".join(unq(x) for x in rest), None, depth + 1)
             continue
         gi = find_git(toks)
         if gi is None:
             continue
-        targets = git_targets(toks, gi, cwd_n) + env_targets
-        if targets:
-            for t in targets:
-                if in_company(t):
-                    return (seg.strip(), t)
-        elif in_company(cwd_n):
-            return (seg.strip(), cwd_n)
+        yield seg.strip(), toks, gi, (git_targets(toks, gi, cwd_n) + env_targets) or [cwd_n]
+
+
+def analyse(cmd, cwd, depth=0, env_targets=()):
+    for seg, _toks, _gi, targets in git_invocations(cmd, cwd, depth, env_targets):
+        for t in targets:
+            if in_company(t):
+                return (seg, t)
     return None
 
 

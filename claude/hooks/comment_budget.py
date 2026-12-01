@@ -345,6 +345,10 @@ def main():
     except Exception as error:
         warn("BLOCKED by hook comment_budget.py: unreadable hook input (%s)" % error)
         return 2
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    import agent_locate
+    if agent_locate.file_target_in_personal_repo(payload, agent_locate.personal_repo_cfg()):
+        return 0
     if os.path.exists(ALLOW_FILE) and payload.get("tool_name") in EDIT_TOOLS:
         warn("comment_budget: bypassed by %s" % ALLOW_FILE)
         return 0

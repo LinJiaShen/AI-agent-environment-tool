@@ -46,6 +46,46 @@ def locate_env_file():
     return walk_up(os.getcwd())
 
 
+FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def norm_path(p):
+    return os.path.abspath(p).replace("\\", "/").lower().rstrip("/")
+
+
+def overlaps(a, b):
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def personal_roots(cfg):
+    cfg = cfg or {}
+    guarded = [norm_path(p) for p in list(cfg.get("protected_repos", ()) or ()) + [cfg.get("workspace_root") or ""] if p]
+    roots = [norm_path(p) for p in cfg.get("personal_repos", ()) or () if p]
+    return [r for r in roots if not any(overlaps(r, g) for g in guarded)]
+
+
+def file_target_in_personal_repo(payload, cfg):
+    if not isinstance(payload, dict) or payload.get("tool_name") not in FILE_TOOLS:
+        return False
+    tool_input = payload.get("tool_input") or {}
+    path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+    if not path or not os.path.isabs(path):
+        return False
+    target = norm_path(path)
+    return any(target == r or target.startswith(r + "/") for r in personal_roots(cfg))
+
+
+def personal_repo_cfg():
+    try:
+        path = locate_env_file()
+        if not path:
+            return {}
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
 def validate(path):
     try:
         with open(path, encoding="utf-8") as f:

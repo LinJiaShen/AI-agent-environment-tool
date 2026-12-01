@@ -35,6 +35,7 @@ STATUS_RE = re.compile(r"^(active|withdrawn|superseded-by:\s*(ADR|PAT|ARC|TRB|RE
 SUPERSEDED_RE = re.compile(r"^superseded-by:\s*((?:ADR|PAT|ARC|TRB|REF)-\d{4})$")
 ID_RE = re.compile(r"^(ADR|PAT|ARC|TRB|REF)-(\d{4})$")
 DATE_RE = re.compile(r"^20\d\d-\d\d-\d\d$")
+BANK_SCOPES = ("global", "project", "task")
 REQUIRED = {"ADR": ("id", "title", "status", "date", "sources"),
             "PAT": ("id", "title", "status", "date", "sources"),
             "ARC": ("id", "title", "status", "date", "sources", "code_refs", "covers", "truth_tree"),
@@ -146,6 +147,13 @@ def validate_item(it):
         out.append("%s: file name must start with the id %s-" % (rel, i))
     if it.get("status") and not STATUS_RE.match(it["status"]):
         out.append("%s: status %r must be active / withdrawn / superseded-by: <ID>" % (rel, it["status"]))
+    scope = it.get("scope")
+    if scope == "session":
+        out.append("%s: scope 'session' does not belong in the bank; a conversational instruction ends with its session" % rel)
+    elif scope and scope not in BANK_SCOPES:
+        out.append("%s: scope %r must be one of %s" % (rel, scope, " / ".join(BANK_SCOPES)))
+    elif scope == "task" and not it.get("task"):
+        out.append("%s: scope 'task' needs a 'task:' field naming the task; set status withdrawn when the task ends" % rel)
     if it.get("date") and not DATE_RE.match(it["date"]):
         out.append("%s: date %r must be YYYY-MM-DD" % (rel, it["date"]))
     for ref in it.get("code_refs", []):

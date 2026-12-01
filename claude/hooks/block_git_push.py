@@ -91,8 +91,100 @@ def explain(payload):
     return None
 
 
+PUSH_SUBCOMMANDS = ("push", "send-pack")
+OPTIONS_WITH_VALUE = ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path")
+
+
+def subcommand_of(toks, gi):
+    i = gi + 1
+    while i < len(toks):
+        word = toks[i].strip("\"'")
+        if word in OPTIONS_WITH_VALUE:
+            i += 2
+            continue
+        if word.startswith("-"):
+            i += 1
+            continue
+        return word.lower()
+    return ""
+
+
+def repo_root_of(path):
+    here = path
+    while here:
+        dot_git = os.path.join(here, ".git")
+        if os.path.isdir(dot_git):
+            return here
+        if os.path.isfile(dot_git):
+            try:
+                with open(dot_git, encoding="utf-8", errors="replace") as f:
+                    pointer = f.read().strip()
+            except OSError:
+                return None
+            m = re.match(r"gitdir:\s*(.+?)[\\/]+\.git[\\/]+worktrees[\\/]+[^\\/]+$", pointer)
+            return m.group(1).replace("\\", "/").lower() if m else here
+        parent = os.path.dirname(here)
+        here = parent if parent != here else None
+    return None
+
+
+def push_allowed_roots(bg):
+    import agent_paths
+    agent_root = bg.long_form(bg.norm(agent_paths.AG)).rstrip("/")
+    roots = []
+    for entry in agent_paths.CFG.get("personal_repos", ()) or ():
+        root = bg.long_form(bg.norm(entry)).rstrip("/")
+        if root and not bg.in_company(root) and not inside(root, agent_root):
+            roots.append(root)
+    return agent_root, roots
+
+
+def inside(path, root):
+    return path == root or path.startswith(root + "/")
+
+
+def target_refusal(bg, target):
+    if target is None:
+        return "push target could not be resolved"
+    root = repo_root_of(target)
+    if root is None:
+        return "push target %s is not inside a git repository" % target
+    root = bg.long_form(bg.norm(root)).rstrip("/")
+    if bg.in_company(root):
+        return "%s is a protected repo" % root
+    agent_root, allowed = push_allowed_roots(bg)
+    if inside(root, agent_root):
+        return "%s is the agent repo (local only, never pushed)" % root
+    if not any(inside(root, a) for a in allowed):
+        return "%s is not listed in agent_env.json personal_repos" % root
+    return None
+
+
+def push_refusal(payload):
+    reason = explain(payload)
+    if reason is None:
+        return None
+    if reason != "git push":
+        return reason + "; an indirect push cannot be resolved to a repo"
+    try:
+        import block_protected_git as bg
+    except (ImportError, SystemExit) as e:
+        return "git push; repo policy unavailable (%s)" % e
+    cwd = payload.get("cwd")
+    pushes = [targets for seg, toks, gi, targets in bg.git_invocations((payload.get("tool_input") or {}).get("command") or "", cwd if isinstance(cwd, str) and cwd else None)
+              if subcommand_of(toks, gi) in PUSH_SUBCOMMANDS]
+    if not pushes:
+        return "git push whose target could not be resolved"
+    for targets in pushes:
+        for target in targets:
+            refusal = target_refusal(bg, target)
+            if refusal:
+                return refusal
+    return None
+
+
 def decide(payload):
-    return explain(payload) is not None
+    return push_refusal(payload) is not None
 
 
 def rule_reference():
@@ -107,13 +199,15 @@ def rule_reference():
 def main():
     try:
         payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-        reason = explain(payload)
+        reason = push_refusal(payload)
     except Exception as e:
         print("BLOCKED by hook block_git_push.py: unreadable hook input (%s)" % e, file=sys.stderr)
         return 2
     if reason:
-        print("BLOCKED by hook block_git_push.py (%s): git push is forbidden for agents; the repo owner pushes "
-              "after code review%s" % (reason, rule_reference()), file=sys.stderr)
+        print("BLOCKED by hook block_git_push.py [hard enforcement, scope: target repo]: %s. Rule%s: only repos listed "
+              "in agent_env.json personal_repos may be pushed; protected repos and the agent repo never. "
+              "Repair: the owner adds the personal repo root to personal_repos, or pushes it in person."
+              % (reason, rule_reference() or " (push policy)"), file=sys.stderr)
         return 2
     return 0
 

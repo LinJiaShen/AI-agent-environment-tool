@@ -30,9 +30,38 @@ PRESENT = "present"
 ABSENT = "absent"
 
 
-def format_line(hook, tool, decision, tool_use_id="", inputs=None):
-    return json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "hook": hook, "tool": tool, "decision": decision,
-                       "tool_use_id": tool_use_id or "", "inputs": inputs or {}}, ensure_ascii=False)
+REASON_MAX_CHARS = 200
+
+
+def format_line(hook, tool, decision, tool_use_id="", inputs=None, extra=None):
+    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "hook": hook, "tool": tool, "decision": decision,
+           "tool_use_id": tool_use_id or "", "inputs": inputs or {}}
+    row.update(extra or {})
+    return json.dumps(row, ensure_ascii=False)
+
+
+def run_source(payload):
+    return "live" if isinstance(payload, dict) and payload.get("session_id") else "test"
+
+
+class StderrTee:
+    def __init__(self, stream):
+        self.stream = stream
+        self.captured = []
+
+    def write(self, text):
+        if sum(len(t) for t in self.captured) < 4 * REASON_MAX_CHARS:
+            self.captured.append(str(text))
+        return self.stream.write(text)
+
+    def first_line(self):
+        for line in "".join(self.captured).splitlines():
+            if line.strip():
+                return line.strip()[:REASON_MAX_CHARS]
+        return ""
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def input_key(path):
@@ -208,8 +237,8 @@ def warn_unwritable(error):
         pass
 
 
-def record(hook, tool, decision, tool_use_id="", inputs=None):
-    line = (format_line(hook, tool, decision, tool_use_id, inputs) + "\n").encode("utf-8")
+def record(hook, tool, decision, tool_use_id="", inputs=None, extra=None):
+    line = (format_line(hook, tool, decision, tool_use_id, inputs, extra) + "\n").encode("utf-8")
     fd = None
     locked = False
     try:
@@ -237,21 +266,29 @@ def install(hook):
         sys.stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
         tool = ""
         tool_use_id = ""
+        extra = {"source": "test"}
         try:
             data = json.loads(raw.decode("utf-8"))
             if isinstance(data, dict):
                 tool = str(data.get("tool_name") or data.get("hook_event_name") or "")
                 tool_use_id = str(data.get("tool_use_id") or "")
+                extra = {"source": run_source(data), "session_id": str(data.get("session_id") or "")}
         except Exception:
             pass
         note_env_file()
         state = {"done": False}
         real_exit = sys.exit
+        tee = StderrTee(sys.stderr)
+        sys.stderr = tee
 
         def finish(decision):
             if not state["done"]:
                 state["done"] = True
-                record(hook, tool, DECISION_OVERRIDE or decision, tool_use_id, dict(INPUTS))
+                final = DECISION_OVERRIDE or decision
+                row_extra = dict(extra)
+                if final != "allow":
+                    row_extra["reason"] = tee.first_line()
+                record(hook, tool, final, tool_use_id, dict(INPUTS), row_extra)
 
         def logged_exit(code=None):
             finish(decision_of(code))

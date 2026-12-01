@@ -110,6 +110,22 @@ class ToolUseIdRecorded(unittest.TestCase):
         self.assertEqual(row["tool_use_id"], "toolu_TEST4")
         self.assertEqual(row["decision"], "block")
 
+    def test_live_block_records_source_session_and_reason(self):
+        payload = {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}, "hook_event_name": "PreToolUse",
+                   "tool_use_id": "toolu_LIVE1", "session_id": "sess-1", "cwd": self.project.dir}
+        self.project.run("block_git_push.py", payload)
+        row = self.project.rows()[-1]
+        self.assertEqual((row["source"], row["session_id"], row["decision"]), ("live", "sess-1", "block"))
+        self.assertTrue(row["reason"].startswith("BLOCKED by hook block_git_push.py"))
+        self.assertNotIn("origin main", row["reason"])
+
+    def test_payload_without_session_is_marked_test_and_allow_has_no_reason(self):
+        path = self.project.write("src/a.c", b"int a;\n")
+        self.project.run("comment_budget.py", edit_payload(path, "int a;", "int b;"))
+        row = self.project.rows()[-1]
+        self.assertEqual((row["source"], row["decision"]), ("test", "allow"))
+        self.assertNotIn("reason", row)
+
     def test_archive_hook_records_allow_file_state(self):
         os.makedirs(os.path.join(self.project.dir, "docs", "p2"))
         path = self.project.write("docs/p2/OLD_20200101.md", b"old\n")
