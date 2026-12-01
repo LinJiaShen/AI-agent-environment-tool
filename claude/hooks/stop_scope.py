@@ -21,7 +21,10 @@ TOUCHED = "this session edited %s"
 
 
 def norm(path):
-    return os.path.normcase(os.path.abspath(path)).replace("\\", "/")
+    absolute = os.path.abspath(path)
+    if os.name == "nt" and "~" in absolute:
+        absolute = os.path.realpath(absolute)
+    return os.path.normcase(absolute).replace("\\", "/")
 
 
 def read_payload(stream=None):

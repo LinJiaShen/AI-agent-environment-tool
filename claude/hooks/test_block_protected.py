@@ -80,6 +80,32 @@ class GitHook(ProtectedHooks):
     def test_cd_then_git_blocked(self):
         self.blocked(GIT_HOOK, shell("cd %s && git diff" % self.repo_b), self.two)
 
+    def test_short_and_long_names_of_one_repo_are_the_same_repo(self):
+        if os.name != "nt":
+            self.skipTest("8.3 short names exist only on Windows")
+        import ctypes
+        long_tmp = os.path.realpath(self.tmp)
+        buf = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(long_tmp, buf, 1024)
+        short_tmp = buf.value
+        if not short_tmp or "~" not in short_tmp:
+            self.skipTest("8.3 names are disabled on this volume")
+        long_repo = os.path.join(long_tmp, "alpha_repo").replace("\\", "/")
+        short_repo = os.path.join(short_tmp, "alpha_repo").replace("\\", "/")
+        long_cfg_dir = os.path.join(self.tmp, "long_cfg")
+        short_cfg_dir = os.path.join(self.tmp, "short_cfg")
+        os.makedirs(long_cfg_dir, exist_ok=True)
+        os.makedirs(short_cfg_dir, exist_ok=True)
+        listed_long = write_config(long_cfg_dir, [long_repo])
+        listed_short = write_config(short_cfg_dir, [short_repo])
+        self.blocked(GIT_HOOK, shell("git -C %s status" % short_repo), listed_long)
+        self.blocked(GIT_HOOK, shell("git status", cwd=short_repo), listed_long)
+        self.blocked(GIT_HOOK, shell("git -C %s status" % long_repo), listed_short)
+        self.blocked(WRITE_HOOK, file_tool(short_repo + "/new.txt"), listed_long)
+
+    def test_home_tilde_target_stays_unresolved(self):
+        self.allowed(GIT_HOOK, shell("git -C ~/alpha_repo status"), self.two)
+
     def test_unlisted_dir_allowed(self):
         self.allowed(GIT_HOOK, shell("git -C %s status" % self.other), self.two)
 

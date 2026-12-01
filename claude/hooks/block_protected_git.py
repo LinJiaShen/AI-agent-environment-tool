@@ -10,7 +10,7 @@ How the target of a git command is decided (per command segment, split on ; && |
   3. bash -c "...", sh -c, powershell -Command "...", wsl ... are analysed recursively.
 Paths are normalised: backslashes, case, /d/..., /mnt/d/..., /cygdrive/d/..., ../ segments.  PRODUCT_agent is a different directory
 (the match requires the path to END at PRODUCT or continue with a slash).
-Known limits (documented, not silently ignored): a target built from a shell variable / ~ / command substitution cannot be
+Known limits (documented, not silently ignored; 8.3 short names are expanded): a target built from a shell variable / leading ~ / command substitution cannot be
 resolved and is allowed; a cwd of None (unknown, e.g. after cd $X) is allowed.
 Bypass for owner-authorised commits: create the file .agent_state/ALLOW_PRODUCT_GIT (or point env PRODUCT_GIT_ALLOW_FILE at a file);
 delete it afterwards.  Malformed hook input never blocks.
@@ -26,8 +26,6 @@ import agent_paths as AP
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hook_metrics
 
-COMPANIES = AP.protected_norms()
-COMPANY_NAMES = tuple(posixpath.basename(c) for c in COMPANIES)
 ALLOW_FILE = os.environ.get("PRODUCT_GIT_ALLOW_FILE") or os.path.join(os.environ.get("AGENT_STATE_DIR") or os.path.dirname(os.path.abspath(__file__)), "ALLOW_PRODUCT_GIT")
 MAX_DEPTH = 3
 
@@ -57,9 +55,18 @@ def is_abs(p):
     return bool(re.match(r"^[a-z]:/", p)) or p.startswith("/")
 
 
+def long_form(p):
+    if os.name != "nt" or "~" not in p:
+        return p
+    try:
+        return norm(os.path.realpath(p)).rstrip("/") or p
+    except (OSError, ValueError):
+        return p
+
+
 def resolve(p, cwd):
-    """absolute normalised path or None when unresolvable"""
-    if any(ch in p for ch in ("$", "%", "`", "~")):
+    """absolute normalised path or None when unresolvable; a ~ inside a segment (8.3 short name) is literal"""
+    if any(ch in p for ch in ("$", "%", "`")) or p.strip().strip("\"'").startswith("~"):
         return None
     q = norm(p)
     if q == "":
@@ -68,10 +75,14 @@ def resolve(p, cwd):
         if cwd is None:
             return None
         q = cwd + "/" + q
-    q = posixpath.normpath(q)
+    q = long_form(posixpath.normpath(q))
     if re.match(r"^[a-z]:$", q):
         q += "/"
     return q
+
+
+COMPANIES = tuple(long_form(c) for c in AP.protected_norms())
+COMPANY_NAMES = tuple(posixpath.basename(c) for c in COMPANIES)
 
 
 def in_company(p):

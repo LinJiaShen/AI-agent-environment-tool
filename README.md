@@ -139,7 +139,7 @@ examples/demo-project fictional adopted project that passes every check
 python tests/run_selftests.py
 ```
 
-Runs every `test_*.py`, including the acceptance scenarios (new project, existing project, not adopted, broken config). CI runs them on Ubuntu and Windows with Python 3.9 and 3.12. Current numbers and what each group of tests proves: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
+Runs every `test_*.py`, including the acceptance scenarios (new project, existing project, not adopted, broken config). CI runs them on Ubuntu and Windows with Python 3.10 and 3.12, and on Windows with 3.9. Current numbers and what each group of tests proves: [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
 
 ## License
 
