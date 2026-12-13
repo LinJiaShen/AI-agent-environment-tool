@@ -1,6 +1,5 @@
 # agent-harness
 
-[![CI](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml)
 ![version](https://img.shields.io/badge/plugin-0.5.15-blue)
 ![python](https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.12-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -214,7 +213,7 @@ Requirements: Claude Code, `python` 3.9+ on PATH, Git Bash or PowerShell as the 
 Install the plugin from a local clone:
 
 ```
-git clone https://github.com/LinJiaShen/AI-agent-environment-tool.git agent-harness
+git clone <repository URL> agent-harness
 claude plugin marketplace add ./agent-harness
 claude plugin install agent-harness@agent-harness-local
 ```
