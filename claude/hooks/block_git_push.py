@@ -129,10 +129,11 @@ def repo_root_of(path):
 
 
 def push_allowed_roots(bg):
+    import agent_locate
     import agent_paths
     agent_root = bg.long_form(bg.norm(agent_paths.AG)).rstrip("/")
     roots = []
-    for entry in agent_paths.CFG.get("personal_repos", ()) or ():
+    for entry in agent_locate.push_allowlist(agent_paths.CFG):
         root = bg.long_form(bg.norm(entry)).rstrip("/")
         if root and not bg.in_company(root) and not inside(root, agent_root):
             roots.append(root)
@@ -156,7 +157,7 @@ def target_refusal(bg, target):
     if inside(root, agent_root):
         return "%s is the agent repo (local only, never pushed)" % root
     if not any(inside(root, a) for a in allowed):
-        return "%s is not listed in agent_env.json personal_repos" % root
+        return "%s is not listed in agent_env.json push_allowlist" % root
     return None
 
 
@@ -205,8 +206,8 @@ def main():
         return 2
     if reason:
         print("BLOCKED by hook block_git_push.py [hard enforcement, scope: target repo]: %s. Rule%s: only repos listed "
-              "in agent_env.json personal_repos may be pushed; protected repos and the agent repo never. "
-              "Repair: the owner adds the personal repo root to personal_repos, or pushes it in person."
+              "in agent_env.json push_allowlist may be pushed; protected repos and the agent repo never. "
+              "Repair: the owner adds the repo root to push_allowlist, or pushes it in person."
               % (reason, rule_reference() or " (push policy)"), file=sys.stderr)
         return 2
     return 0

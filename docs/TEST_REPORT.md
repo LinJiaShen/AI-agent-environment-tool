@@ -2,6 +2,8 @@
 
 Status on 2026-12-01, plugin version 0.5.14. Every number below comes from running this repository's own tests: `python tests/run_selftests.py`, the per-file `unittest` summaries, `examples/scope_demo.py`, `examples/bench_hooks.py` and the demo-project checks. CI runs the same tests on every push ([workflow](../.github/workflows/ci.yml), [runs](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml)).
 
+0.5.15 re-run on 2026-12-13: Windows 11, Python 3.9.13, `python tests/run_selftests.py` 24 pass, 0 fail; `examples/scope_demo.py` and the three demo-project checks (`docs-check`, `bank-check`, `open-items`) exit 0. The other platforms below were not re-run for 0.5.15; the numbers in the tables are from 0.5.14.
+
 ## Summary
 
 | Platform | Python | Test files | Result |
@@ -51,7 +53,7 @@ Classifying one push target inside the process (`push_refusal`) takes a median o
 ## Found while preparing CI
 
 - On Ubuntu's system Python the first Linux run failed 4 fail-closed cases: the distribution replaces `sys.excepthook`, and the launcher took any replaced hook to be its own metrics hook and skipped recording the crash. The block still happened; only the `error` count was missing. Fixed with a marker only the metrics hook sets.
-- The first GitHub run failed on Windows because the runner's TEMP is an 8.3 short path (`C:\Users\RUNNER~1\...`). The protected-repository guard treated any `~` as an unresolvable home path and let the call through, so a protected repository named by its short name was not blocked; the Stop scope check compared short and long forms and blocked wrongly. Both fixed and covered by a test that names one repository both ways.
+- The first hosted CI run failed on Windows because the runner's TEMP is an 8.3 short path (`C:\Users\RUNNER~1\...`). The protected-repository guard treated any `~` as an unresolvable home path and let the call through, so a protected repository named by its short name was not blocked; the Stop scope check compared short and long forms and blocked wrongly. Both fixed and covered by a test that names one repository both ways.
 - While porting 0.5.14, `tests/test_rule_scope.py` used Windows-only absolute paths and failed on Linux; it now builds paths for the running OS.
 
 ## How to reproduce

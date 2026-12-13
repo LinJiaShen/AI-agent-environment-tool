@@ -76,7 +76,7 @@ class PushTargets(unittest.TestCase):
             f.write("gitdir: %s/.git/worktrees/wt\n" % self.personal)
         self.plain = os.path.join(self.tmp, "plain").replace("\\", "/")
         os.makedirs(self.plain)
-        for patcher in (mock.patch.dict(agent_paths.CFG, {"personal_repos": [self.personal, self.protected_repo, self.agent]}),
+        for patcher in (mock.patch.dict(agent_paths.CFG, {"push_allowlist": [self.personal, self.protected_repo, self.agent]}),
                         mock.patch.object(agent_paths, "AG", self.agent),
                         mock.patch.object(bg, "COMPANIES", (bg.norm(self.protected_repo),))):
             patcher.start()
@@ -91,7 +91,7 @@ class PushTargets(unittest.TestCase):
     def at(self, cmd, cwd):
         return {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd}
 
-    def test_listed_personal_repo_push_allowed(self):
+    def test_listed_allowlisted_repo_push_allowed(self):
         for payload in [self.at("git push origin main", self.personal), self.at("git push", self.personal + "/docs"),
                         self.at("git -C %s push" % self.personal, self.plain), self.at("cd %s && git push" % self.personal, self.plain),
                         self.at("git push", self.worktree), self.at("bash -c \"git -C %s push\"" % self.personal, self.plain)]:
@@ -107,7 +107,7 @@ class PushTargets(unittest.TestCase):
 
     def test_personal_entry_above_protected_and_agent_repos_does_not_open_them(self):
         import agent_paths
-        with mock.patch.dict(agent_paths.CFG, {"personal_repos": [self.tmp]}):
+        with mock.patch.dict(agent_paths.CFG, {"push_allowlist": [self.tmp]}):
             for repo in (self.protected_repo, self.agent):
                 self.assertTrue(decide(self.at("git push", repo)), repo)
             self.assertFalse(decide(self.at("git push", self.unlisted)))

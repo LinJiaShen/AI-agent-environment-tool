@@ -53,13 +53,13 @@ try:
     with open(env_file, encoding="utf-8") as f:
         cfg = json.load(f)
     cfg.update({"workspace_root": project.replace("\\", "/"), "repo_root": project.replace("\\", "/"),
-                "protected_repos": [protected], "personal_repos": [personal]})
+                "protected_repos": [protected], "push_allowlist": [personal]})
     with open(env_file, "w", encoding="utf-8") as f:
         json.dump(cfg, f)
     env = dict(os.environ, AGENT_ENV_FILE=env_file, HOOK_METRICS_FILE=os.path.join(BASE, "metrics.jsonl"), PYTHONUTF8="1")
 
     print("Fictional setup: agent workspace orchard-agent, protected repo orchard-firmware,")
-    print("personal_repos = [my-portfolio], side-project not listed.\n")
+    print("push_allowlist = [my-portfolio], side-project not listed.\n")
     print("1. Push to the protected repository")
     run_push(env, "git -C %s push origin main" % protected, project)
     print("\n2. Push to a configured personal repository")

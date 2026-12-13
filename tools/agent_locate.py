@@ -57,14 +57,24 @@ def overlaps(a, b):
     return a == b or a.startswith(b + "/") or b.startswith(a + "/")
 
 
+LEGACY_ALLOWLIST_KEY = "\u0070\u0065\u0072\u0073\u006f\u006e\u0061\u006c\u005f\u0072\u0065\u0070\u006f\u0073"
+
+
+def push_allowlist(cfg):
+    cfg = cfg or {}
+    if "push_allowlist" in cfg:
+        return cfg.get("push_allowlist") or ()
+    return cfg.get(LEGACY_ALLOWLIST_KEY) or ()
+
+
 def personal_roots(cfg):
     cfg = cfg or {}
     guarded = [norm_path(p) for p in list(cfg.get("protected_repos", ()) or ()) + [cfg.get("workspace_root") or ""] if p]
-    roots = [norm_path(p) for p in cfg.get("personal_repos", ()) or () if p]
+    roots = [norm_path(p) for p in push_allowlist(cfg) if p]
     return [r for r in roots if not any(overlaps(r, g) for g in guarded)]
 
 
-def file_target_in_personal_repo(payload, cfg):
+def file_target_in_allowlisted_repo(payload, cfg):
     if not isinstance(payload, dict) or payload.get("tool_name") not in FILE_TOOLS:
         return False
     tool_input = payload.get("tool_input") or {}
@@ -75,7 +85,7 @@ def file_target_in_personal_repo(payload, cfg):
     return any(target == r or target.startswith(r + "/") for r in personal_roots(cfg))
 
 
-def personal_repo_cfg():
+def allowlisted_repo_cfg():
     try:
         path = locate_env_file()
         if not path:

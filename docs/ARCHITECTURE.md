@@ -1,6 +1,6 @@
 # Architecture
 
-Version 0.5.14. The README gives the overview and diagrams; this page lists what each part does and where it lives.
+Version 0.5.15. The README gives the overview and diagrams; this page lists what each part does and where it lives.
 
 ## Hooks
 
@@ -11,7 +11,7 @@ All hooks are registered in `hooks/hooks.json` and started as `python claude/hoo
 | SessionStart | startup, resume, compact | `session_context.py` | injects the project's command prefix, the active `trigger: session` rules and the focus ledger |
 | PreToolUse | Bash | `block_heredoc.py` | refuses heredocs and `python -` (they hang or bypass review) |
 | PreToolUse | Bash, PowerShell | `block_protected_git.py` | refuses any git command whose target is a protected repository |
-| PreToolUse | Bash, PowerShell | `block_git_push.py` | allows `git push` only into a repository inside `personal_repos` (see below) |
+| PreToolUse | Bash, PowerShell | `block_git_push.py` | allows `git push` only into a repository inside `push_allowlist` (see below) |
 | PreToolUse | Edit, Write, Bash, PowerShell | `guard_archive.py` | refuses edits to archived reports |
 | PreToolUse | Edit, Write, Bash, PowerShell | `block_protected_write.py` | refuses writes into protected repositories, including `sed -i`, `cp`, `tar -x`, redirects and PowerShell writers |
 | PreToolUse | Edit, Write, Bash, PowerShell | `guard_scratch_birth.py` | new top-level folders only in allowed places |
@@ -49,9 +49,9 @@ Writes are append-only under a file lock; an unwritable metrics file never chang
 
 Paths are normalised (backslashes, case, `/c/...`, `/mnt/c/...`, `/cygdrive/c/...`, `..`). On Windows, 8.3 short names (`RUNNER~1`) are expanded to the long form for targets and for configured repositories alike. Only a leading `~` is treated as the home directory, which is not resolved.
 
-`block_git_push` takes each push target, finds its repository root (a worktree's `.git` file points to its main repository), and refuses in this order: unresolved target, not a repository, protected repository, the agent workspace, not inside a `personal_repos` entry. Every refusal names the enforcement type, the scope, the reason and the repair.
+`block_git_push` takes each push target, finds its repository root (a worktree's `.git` file points to its main repository), and refuses in this order: unresolved target, not a repository, protected repository, the agent workspace, not inside a `push_allowlist` entry. Every refusal names the enforcement type, the scope, the reason and the repair.
 
-`agent_locate.personal_roots(cfg)` drops any `personal_repos` entry that overlaps a protected repository or the workspace root, in either direction. Edits inside the remaining roots skip `pat_router` and `comment_budget`.
+`agent_locate.personal_roots(cfg)` drops any `push_allowlist` entry that overlaps a protected repository or the workspace root, in either direction. Edits inside the remaining roots skip `pat_router` and `comment_budget`.
 
 ## Memory bank
 
@@ -78,4 +78,4 @@ Required front matter: `id`, `title`, `status`, `date`, `sources` (ARC also `cod
 
 ## Limitations
 
-See the README section "Trust boundary and limitations". In short: the hooks are not a sandbox, approval in chat is not authenticated, an agent that can edit the configuration can weaken it, `personal_repos` is not permission to publish, and shell analysis does not follow variables, aliases or scripts.
+See the README section "Trust boundary and limitations". In short: the hooks are not a sandbox, approval in chat is not authenticated, an agent that can edit the configuration can weaken it, `push_allowlist` is not permission to publish, and shell analysis does not follow variables, aliases or scripts.

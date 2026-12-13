@@ -1,13 +1,13 @@
 # agent-harness
 
 [![CI](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/LinJiaShen/AI-agent-environment-tool/actions/workflows/ci.yml)
-![version](https://img.shields.io/badge/plugin-0.5.14-blue)
+![version](https://img.shields.io/badge/plugin-0.5.15-blue)
 ![python](https://img.shields.io/badge/python-3.9%20%7C%203.10%20%7C%203.12-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
 A Claude Code plugin that turns the rules you give AI coding agents into checks the machine enforces.
 
-Current version: **0.5.14** ([changelog](CHANGELOG.md)). Detailed design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Test evidence: [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+Current version: **0.5.15** ([changelog](CHANGELOG.md)). Detailed design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Test evidence: [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ## The problem
 
@@ -95,12 +95,12 @@ flowchart TD
     P -->|yes| B3[BLOCK: protected]
     P -->|no| W{the agent workspace itself?}
     W -->|yes| B4[BLOCK: agent repo is local only]
-    W -->|no| L{inside a personal_repos entry?}
+    W -->|no| L{inside a push_allowlist entry?}
     L -->|no| B5[BLOCK: not listed]
     L -->|yes| OK[ALLOW]
 ```
 
-Protected and workspace checks come first, so a `personal_repos` entry that sits above a protected repository does not open it. File edits inside a personal repository skip the project's PAT rules and comment budget; the protected-repository write guard still applies everywhere.
+Protected and workspace checks come first, so a `push_allowlist` entry that sits above a protected repository does not open it. File edits inside a personal repository skip the project's PAT rules and comment budget; the protected-repository write guard still applies everywhere.
 
 ## Rule scope and lifecycle
 
@@ -123,16 +123,16 @@ stateDiagram-v2
 |---|---|---|
 | `session` | the conversation only | when the session ends; `bank-check` rejects `scope: session` in the bank |
 | `task` | a PAT with `scope: task` and `task: <name>` | when its status is set to `withdrawn` |
-| `project` | a PAT in this project's bank | when withdrawn or superseded; never applied to `personal_repos` |
+| `project` | a PAT in this project's bank | when withdrawn or superseded; never applied to `push_allowlist` |
 | `global` | a PAT marked global | when withdrawn or superseded |
 
-**Fictional example.** The team behind *orchard-firmware* adopts the harness in its agent workspace *orchard-agent*. `orchard-firmware` is listed in `protected_repos`; the owner's own site `my-portfolio` is listed in `personal_repos`. During launch week the owner adds `PAT-0901 scope: task, task: launch-week` ("freeze the pricing page"). The output below is from `python examples/scope_demo.py`, which runs the real hooks against temporary repositories:
+**Fictional example.** The team behind *orchard-firmware* adopts the harness in its agent workspace *orchard-agent*. `orchard-firmware` is listed in `protected_repos`; the owner's own site `my-portfolio` is listed in `push_allowlist`. During launch week the owner adds `PAT-0901 scope: task, task: launch-week` ("freeze the pricing page"). The output below is from `python examples/scope_demo.py`, which runs the real hooks against temporary repositories:
 
 ```
 1. Push to the protected repository
   $ git -C <tmp>/orchard-firmware push origin main
     -> BLOCKED
-    BLOCKED by hook block_git_push.py [hard enforcement, scope: target repo]: <tmp>/orchard-firmware is a protected repo. Rule (push policy): only repos listed in agent_env.json personal_repos may be pushed; protected repos and the agent repo never. Repair: the owner adds the personal repo root to personal_repos, or pushes it in person.
+    BLOCKED by hook block_git_push.py [hard enforcement, scope: target repo]: <tmp>/orchard-firmware is a protected repo. Rule (push policy): only repos listed in agent_env.json push_allowlist may be pushed; protected repos and the agent repo never. Repair: the owner adds the personal repo root to push_allowlist, or pushes it in person.
 
 2. Push to a configured personal repository
   $ git -C <tmp>/my-portfolio push origin main
@@ -146,7 +146,7 @@ stateDiagram-v2
 4. Push to a repository nobody listed
   $ git push
     -> BLOCKED
-    BLOCKED by hook block_git_push.py [hard enforcement, scope: target repo]: <tmp>/side-project is not listed in agent_env.json personal_repos. ...
+    BLOCKED by hook block_git_push.py [hard enforcement, scope: target repo]: <tmp>/side-project is not listed in agent_env.json push_allowlist. ...
 
 5. A temporary task rule, then the task ends
   status: active    -> injected into the session: True
@@ -192,7 +192,7 @@ flowchart LR
 | Windows 11 | 3.9.13 | 24 / 24 files pass |
 | Windows 11, TEMP on an 8.3 short path | 3.12.7 | 24 / 24 files pass |
 | Ubuntu 22.04 (WSL2) | 3.10.12 | 24 / 24 files pass |
-| GitHub Actions | Ubuntu and Windows × 3.10, 3.12; Windows × 3.9 | see the CI badge |
+| Hosted CI | Ubuntu and Windows × 3.10, 3.12; Windows × 3.9 | see the CI badge |
 
 Representative acceptance scenarios: a new project, an existing project, a folder that never adopted the plugin (every hook silent), and a broken config (every blocking hook fails closed).
 
@@ -203,7 +203,7 @@ Hook latency on the Windows machine above (`python examples/bench_hooks.py`, 30 
 - **Not a sandbox.** The hooks see the tool calls Claude Code reports to them. They are not an operating-system security boundary; a process the agent starts can do anything the user account can.
 - **An agent that can edit its own configuration can weaken enforcement.** `agent_env.json`, the hook files, the bypass files in `.agent_state/` and the plugin pin are ordinary files. Protect them with review and version control.
 - **Approval in chat is not authenticated by the hooks.** When the owner says "yes" in the conversation, no hook can verify who said it. Bypass windows (`ALLOW_*` files) are created by whoever can write the folder.
-- **`personal_repos` is not permission to publish.** It only means the push hook will not refuse that repository. Whether the content may be made public is a separate decision for its owner.
+- **`push_allowlist` is not permission to publish.** It only means the push hook will not refuse that repository. Whether the content may be released outside the project is a separate decision for its owner.
 - **Bash routing is static analysis.** Targets built from variables, aliases, `eval`, command substitution or scripts are not resolved. The push hook refuses those; other guards allow them and say so in their documented limits.
 - **Project tools run as you.** `bank-check` runs the adopting project's own `tools/graphify/graph_lib.py` and `tools/codemap/build.py` when they exist, and `regress` runs the project's regression scripts. Adopt only projects whose `tools/` you would run yourself.
 
@@ -265,7 +265,7 @@ Required keys are written by `adopt`. Optional keys (absent = off or a neutral d
 | key | effect |
 |---|---|
 | `protected_repos` | repositories where git and writes are blocked (bypass files `ALLOW_PRODUCT_GIT`, `ALLOW_PRODUCT_WRITE` in `.agent_state/`) |
-| `personal_repos` | the owner's independent repositories: `git push` is allowed only into these, and PAT rules and the comment budget skip file edits there. Entries inside a protected repository or the agent workspace are ignored. Absent = no repository may be pushed. |
+| `push_allowlist` | the owner's independent repositories: `git push` is allowed only into these, and PAT rules and the comment budget skip file edits there. Entries inside a protected repository or the agent workspace are ignored. Absent = no repository may be pushed. |
 | `owner_name` | the name hook messages use for the human who approves bypasses and decisions |
 | `comment_budget` | `true` turns on the comment-budget hook |
 | `memory_snapshot` | `true` lets `sync-memory` copy the Claude memory directory into `docs/bank/memory`; a memory deleted at the source is removed from the snapshot |
@@ -284,7 +284,7 @@ A project that must not follow the plugin's working tree can install it from its
 
 ```
 .claude-plugin/        plugin.json, marketplace.json
-.github/workflows/     CI
+hosted-CI workflow folder   CI
 hooks/hooks.json       hook registration
 skills/                harness and adopt skills
 claude/hooks/          hook scripts, the run_hook.py launcher, hook unit tests

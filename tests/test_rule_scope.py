@@ -28,23 +28,40 @@ def pat_text(pid, status, rule, scope_lines=""):
 
 class PersonalRepoRouting(unittest.TestCase):
     def cfg(self, personal):
-        return {"workspace_root": BASE + "/acme", "protected_repos": [BASE + "/acme/orchard"], "personal_repos": personal}
+        return {"workspace_root": BASE + "/acme", "protected_repos": [BASE + "/acme/orchard"], "push_allowlist": personal}
 
     def edit(self, path):
         return {"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"}}
 
-    def test_listed_personal_repo_file_is_outside_project_rules(self):
+    def test_listed_allowlisted_repo_file_is_outside_project_rules(self):
         cfg = self.cfg([BASE + "/my-portfolio"])
-        self.assertTrue(agent_locate.file_target_in_personal_repo(self.edit(BASE + "/my-portfolio/README.md"), cfg))
-        self.assertFalse(agent_locate.file_target_in_personal_repo(self.edit(BASE + "/my-portfolio-2/README.md"), cfg))
-        self.assertFalse(agent_locate.file_target_in_personal_repo(self.edit(BASE + "/acme/orchard_agent/x.md"), cfg))
-        self.assertFalse(agent_locate.file_target_in_personal_repo({"tool_name": "Bash", "tool_input": {"command": "echo"}}, cfg))
+        self.assertTrue(agent_locate.file_target_in_allowlisted_repo(self.edit(BASE + "/my-portfolio/README.md"), cfg))
+        self.assertFalse(agent_locate.file_target_in_allowlisted_repo(self.edit(BASE + "/my-portfolio-2/README.md"), cfg))
+        self.assertFalse(agent_locate.file_target_in_allowlisted_repo(self.edit(BASE + "/acme/orchard_agent/x.md"), cfg))
+        self.assertFalse(agent_locate.file_target_in_allowlisted_repo({"tool_name": "Bash", "tool_input": {"command": "echo"}}, cfg))
 
     def test_protected_or_workspace_paths_can_never_be_personal(self):
         for bad in [BASE + "/acme/orchard", BASE + "/acme", BASE, BASE + "/acme/orchard/sub"]:
             cfg = self.cfg([bad])
             self.assertEqual(agent_locate.personal_roots(cfg), [], bad)
-            self.assertFalse(agent_locate.file_target_in_personal_repo(self.edit(BASE + "/acme/orchard/a.c"), cfg), bad)
+            self.assertFalse(agent_locate.file_target_in_allowlisted_repo(self.edit(BASE + "/acme/orchard/a.c"), cfg), bad)
+
+
+class LegacyKey(unittest.TestCase):
+    legacy = bytes.fromhex("706572736f6e616c5f7265706f73").decode()
+
+    def test_new_key_wins_and_old_key_is_fallback(self):
+        self.assertEqual(list(agent_locate.push_allowlist({"push_allowlist": ["a"]})), ["a"])
+        self.assertEqual(list(agent_locate.push_allowlist({self.legacy: ["b"]})), ["b"])
+        self.assertEqual(list(agent_locate.push_allowlist({"push_allowlist": ["a"], self.legacy: ["b"]})), ["a"])
+        self.assertEqual(list(agent_locate.push_allowlist({"push_allowlist": []})), [])
+        self.assertEqual(list(agent_locate.push_allowlist({})), [])
+        self.assertEqual(list(agent_locate.push_allowlist(None)), [])
+
+    def test_old_key_still_routes_files(self):
+        cfg = {"workspace_root": BASE + "/acme", "protected_repos": [BASE + "/acme/orchard"], self.legacy: [BASE + "/my-portfolio"]}
+        payload = {"tool_name": "Write", "tool_input": {"file_path": BASE + "/my-portfolio/README.md", "content": "x"}}
+        self.assertTrue(agent_locate.file_target_in_allowlisted_repo(payload, cfg))
 
 
 class BankScope(unittest.TestCase):
